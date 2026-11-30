@@ -43,6 +43,25 @@ OPENAI_API_KEY=sk-...
 LANGSMITH_API_KEY=lsv2_...
 ```
 
+### Use a local Ollama model
+
+Instead of OpenAI, you can use Ollama's OpenAI-compatible API. Install and start Ollama, then
+pull a model that supports tool calling, for example `ollama pull qwen3:8b`. Put the same setting
+in **both** `.env` and `agent/.env`:
+
+```sh
+OLLAMA_MODEL=qwen3:8b
+```
+
+With `OLLAMA_MODEL` set, neither service needs an OpenAI API key. Both connect to
+`http://127.0.0.1:11434/v1` by default. If Ollama runs elsewhere, set `OLLAMA_BASE_URL` in both
+files to its OpenAI-compatible URL, including `/v1`. The address must be reachable from each
+service; `127.0.0.1` refers to the machine or container running that service. Use a trusted
+endpoint: it receives conversation content and tool results. Model support for tools and quality
+of responses vary. Restart both services after changing these settings.
+
+Without `OLLAMA_MODEL`, the existing OpenAI configuration remains the default.
+
 ## Set Up Poetry:
 
 Poetry manages dependencies for the agent service. Install it with:
