@@ -4,7 +4,7 @@ It defines the workflow graph, state, tools, nodes and edges.
 """
 
 from typing_extensions import Literal, TypedDict, Dict, List, Any, Union, Optional
-from langchain_openai import ChatOpenAI
+from sample_agent.model_config import create_chat_model
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
@@ -66,7 +66,7 @@ async def chat_node(state: AgentState, config: RunnableConfig) -> Command[Litera
         mcp_tools = mcp_client.get_tools()
         
         # Create the react agent
-        model = ChatOpenAI(model="gpt-4o")
+        model = create_chat_model()
         react_agent = create_react_agent(model, mcp_tools)
         
         # Prepare messages for the react agent
