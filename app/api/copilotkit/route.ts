@@ -1,9 +1,9 @@
 import {
   CopilotRuntime,
   copilotRuntimeNextJSAppRouterEndpoint,
-  langGraphPlatformEndpoint,
   LangChainAdapter
 } from "@copilotkit/runtime";
+import { LangGraphAgent } from "@copilotkit/runtime/langgraph";
 import { NextRequest } from "next/server";
 import { ChatOpenAI } from "@langchain/openai";
 
@@ -21,18 +21,14 @@ const model = new ChatOpenAI({
 });
 
 const runtime = new CopilotRuntime({
-  remoteEndpoints: [
-    langGraphPlatformEndpoint({
+  agents: {
+    // A helpful LLM agent.
+    sample_agent: new LangGraphAgent({
       deploymentUrl: `${process.env.AGENT_DEPLOYMENT_URL || 'http://localhost:8123'}`,
       langsmithApiKey: process.env.LANGSMITH_API_KEY,
-      agents: [
-        {
-          name: 'sample_agent', 
-          description: 'A helpful LLM agent.',
-        }
-      ]
+      graphId: 'sample_agent',
     }),
-  ],
+  },
 });
 
 export const POST = async (req: NextRequest) => {
