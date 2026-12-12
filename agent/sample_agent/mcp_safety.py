@@ -10,6 +10,8 @@ import logging
 from contextvars import ContextVar
 from functools import wraps
 
+from langchain_core.tools import ToolException
+
 _mcp_operation = ContextVar("mcp_operation", default=False)
 _upstream_prefixes = ("mcp", "langchain_mcp_adapters", "httpx", "httpcore", "httpx_sse")
 
@@ -45,17 +47,23 @@ def _safe_record(*args, _previous=_previous_factory, **kwargs):
 logging.setLogRecordFactory(_safe_record)
 
 
-async def _run(operation, *args, **kwargs):
+async def _run(operation, *args, recover_tool_errors=False, **kwargs):
     token = _mcp_operation.set(True)
+    tool_error = False
     try:
         try:
             async with asyncio.timeout(MCP_OPERATION_TIMEOUT_SECONDS):
                 return await operation(*args, **kwargs)
+        except ToolException:
+            tool_error = recover_tool_errors
+            logging.getLogger(__name__).warning("MCP tool reported an error.")
         except Exception:  # noqa: BLE001 - all upstream protocol/session errors are untrusted
             logging.getLogger(__name__).warning("MCP operation failed.")
     finally:
         _mcp_operation.reset(token)
     # Outside the except block: do not retain a URL-bearing exception context.
+    if tool_error:
+        raise ToolException("MCP tool reported an error. Adjust the request and retry.")
     raise MCPOperationError()
 
 
@@ -64,15 +72,30 @@ def protect_tool(tool):
 
     @wraps(coroutine)
     async def invoke(*args, **kwargs):
-        return await _run(coroutine, *args, **kwargs)
+        return await _run(coroutine, *args, recover_tool_errors=True, **kwargs)
 
     # Preserve schema, injected arguments, result format and tool metadata.
     # MCP adapter tools are async-only. Fail closed if that contract changes.
     if coroutine is None or tool.func is not None:
         raise MCPOperationError()
-    return tool.model_copy(update={"coroutine": invoke})
+    return tool.model_copy(
+        update={
+            "coroutine": invoke,
+            "handle_tool_error": "MCP tool reported an error. Adjust the request and retry.",
+        }
+    )
 
 
 async def discover_tools(client):
-    tools = await _run(client.get_tools)
+    async def discover_all():
+        # The adapter's unscoped get_tools uses gather, which does not cancel
+        # siblings on an early failure. Own every per-server session task here.
+        async with asyncio.TaskGroup() as group:
+            tasks = [
+                group.create_task(client.get_tools(server_name=name))
+                for name in client.connections
+            ]
+        return [tool for task in tasks for tool in task.result()]
+
+    tools = await _run(discover_all)
     return [protect_tool(tool) for tool in tools]

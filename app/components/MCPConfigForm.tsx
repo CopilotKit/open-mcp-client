@@ -5,20 +5,9 @@ import { useCoAgent } from "@copilotkit/react-core";
 import { ExampleConfigs } from "./ExampleConfigs";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 
+import { partitionConfigs, displayMCPUrl, type UiMCPPolicy, type ServerConfig } from "../utils/mcpConfigPolicy";
+
 type ConnectionType = "stdio" | "sse";
-
-interface StdioConfig {
-  command: string;
-  args: string[];
-  transport: "stdio";
-}
-
-interface SSEConfig {
-  url: string;
-  transport: "sse";
-}
-
-type ServerConfig = StdioConfig | SSEConfig;
 
 // Define a generic type for our state
 interface AgentState {
@@ -48,26 +37,43 @@ const ExternalLink = () => (
 export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpreadsheet: boolean, setShowSpreadsheet: (value: boolean) => void }) {
   // Use our localStorage hook for persistent storage
   const [savedConfigs, setSavedConfigs] = useLocalStorage<
-    Record<string, ServerConfig>
+    Record<string, unknown>
   >(STORAGE_KEY, {});
 
-  // Initialize agent state with the data from localStorage
+  const [policy, setPolicy] = useState<UiMCPPolicy | null>(null);
+  const [policyLoaded, setPolicyLoaded] = useState(false);
+  const [initialized, setInitialized] = useState(false);
+  const [quarantined, setQuarantined] = useState<Record<string, unknown>>({});
+
+  useEffect(() => {
+    fetch("/api/mcp-policy", { cache: "no-store" })
+      .then((response) => { if (!response.ok) throw new Error(); return response.json(); })
+      .then((value) => {
+        if (Array.isArray(value.allowedOrigins) && value.allowedOrigins.every((item: unknown) => typeof item === "string") && typeof value.unsafeLocal === "boolean") setPolicy(value);
+      })
+      .catch(() => { /* Missing policy keeps saved entries inactive. */ })
+      .finally(() => setPolicyLoaded(true));
+  }, []);
+
+  // Saved configuration is never sent as initial agent state.
   const { state: agentState, setState: setAgentState } = useCoAgent<AgentState>(
     {
       name: "sample_agent",
       initialState: {
-        mcp_config: savedConfigs,
+        mcp_config: {},
       },
     }
   );
 
   // Simple getter for configs
-  const configs = agentState?.mcp_config || {};
+  const configs = partitionConfigs(agentState?.mcp_config || {}, policy).allowed;
 
   // Simple setter wrapper for configs
   const setConfigs = (newConfigs: Record<string, ServerConfig>) => {
-    setAgentState({ ...agentState, mcp_config: newConfigs });
-    setSavedConfigs(newConfigs);
+    const checked = partitionConfigs({ ...quarantined, ...newConfigs }, policy);
+    setAgentState({ ...agentState, mcp_config: checked.allowed });
+    setQuarantined(checked.quarantined);
+    setSavedConfigs({ ...checked.quarantined, ...checked.allowed });
   };
 
   const [serverName, setServerName] = useState("");
@@ -75,7 +81,6 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("");
   const [url, setUrl] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
   const [showAddServerForm, setShowAddServerForm] = useState(false);
   const [showExampleConfigs, setShowExampleConfigs] = useState(false);
 
@@ -88,12 +93,20 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
     (config) => config.transport === "sse"
   ).length;
 
-  // Set loading to false when state is loaded
   useEffect(() => {
-    if (agentState) {
-      setIsLoading(false);
-    }
-  }, [agentState]);
+    if (!policyLoaded || !agentState || initialized) return;
+    const checked = partitionConfigs(savedConfigs, policy);
+    setQuarantined(checked.quarantined);
+    setAgentState({ ...agentState, mcp_config: checked.allowed });
+    setInitialized(true);
+  }, [policyLoaded, policy, agentState, savedConfigs, initialized, setAgentState]);
+
+  const removeQuarantined = (name: string) => {
+    const remaining = { ...quarantined };
+    delete remaining[name];
+    setQuarantined(remaining);
+    setSavedConfigs({ ...remaining, ...configs });
+  };
 
   const handleExampleConfig = (exampleConfig: Record<string, ServerConfig>) => {
     // Merge the example with existing configs or replace them based on user preference
@@ -149,7 +162,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
     setConfigs(newConfigs);
   };
 
-  if (isLoading) {
+  if (!initialized) {
     return <div className="p-4">Loading configuration...</div>;
   }
 
@@ -260,6 +273,23 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
           </div>
         </div>
       </div>
+
+      <p className="text-sm text-gray-600">Configuration is saved in this browser’s local storage and sent to the agent when active. URLs may contain secrets: query strings are hidden here, but the full value remains in browser storage and agent state. Avoid secret URLs on shared browsers. The agent makes the final access decision.</p>
+      {Object.keys(quarantined).length > 0 && (
+        <section className="border rounded-md p-4 space-y-3" aria-label="Inactive saved servers">
+          <h2 className="font-semibold">Inactive saved servers</h2>
+          <p className="text-sm text-gray-600">These saved entries do not match the current UI policy or exceed the eight-server limit. They are not sent to the agent. Remove an entry, or replace it with an approved server. If policy loading failed, reload after the operator configures the UI policy.</p>
+          {Object.keys(quarantined).map((name) => (
+            <div key={name} className="flex items-center justify-between gap-3">
+              <span>{name}</span>
+              <div className="flex gap-3">
+                <button type="button" className="underline text-sm" onClick={() => removeQuarantined(name)}>Remove {name}</button>
+                <button type="button" className="underline text-sm" onClick={() => { setServerName(name); setConnectionType("sse"); setShowAddServerForm(true); }}>Replace {name}</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* Server Statistics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
@@ -392,7 +422,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
                         </p>
                       </>
                     ) : (
-                      <p className="truncate">URL: {config.url}</p>
+                      <p className="truncate">URL: {displayMCPUrl(config.url)}</p>
                     )}
                   </div>
                 </div>

@@ -88,8 +88,9 @@ class GuardedTransport(httpx.AsyncBaseTransport):
     """Check every request, including SSE POSTs, and pin its resolved IP.
 
     The original hostname remains the HTTP Host and TLS verification/SNI name.
-    No proxy environment or automatic redirects are used. Each new request
-    resolves again, but the socket only receives the checked numeric address.
+    Environment proxies are disabled. The SDK may follow eligible same-origin
+    redirects, but every resulting request passes this guard. Each new request
+    resolves again, and the socket only receives the checked numeric address.
     """
 
     def __init__(self, origins):
@@ -143,7 +144,7 @@ def client_factory(origins):
 
 
 def build_mcp_config(value):
-    if not isinstance(value, dict):
+    if not isinstance(value, dict) or len(value) > 8:
         raise MCPPolicyError()
     unsafe = os.environ.get("MCP_UNSAFE_ALLOW_LOCAL_CONFIG") == "1"
     origins = allowed_origins()
