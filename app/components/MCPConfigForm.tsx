@@ -5,7 +5,7 @@ import { useCoAgent } from "@copilotkit/react-core";
 import { ExampleConfigs } from "./ExampleConfigs";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 
-import { partitionConfigs, displayMCPUrl, type UiMCPPolicy, type ServerConfig } from "../utils/mcpConfigPolicy";
+import { partitionConfigs, displayMCPUrl, prepareConfigSave, loadSavedConfigs, savedConfigState, type UiMCPPolicy, type ServerConfig } from "../utils/mcpConfigPolicy";
 
 type ConnectionType = "stdio" | "sse";
 
@@ -37,7 +37,7 @@ const ExternalLink = () => (
 export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpreadsheet: boolean, setShowSpreadsheet: (value: boolean) => void }) {
   // Use our localStorage hook for persistent storage
   const [savedConfigs, setSavedConfigs] = useLocalStorage<
-    Record<string, unknown>
+    unknown
   >(STORAGE_KEY, {});
 
   const [policy, setPolicy] = useState<UiMCPPolicy | null>(null);
@@ -70,10 +70,10 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
 
   // Simple setter wrapper for configs
   const setConfigs = (newConfigs: Record<string, ServerConfig>) => {
-    const checked = partitionConfigs({ ...quarantined, ...newConfigs }, policy);
+    const checked = prepareConfigSave(configs, quarantined, newConfigs, policy);
     setAgentState({ ...agentState, mcp_config: checked.allowed });
     setQuarantined(checked.quarantined);
-    setSavedConfigs({ ...checked.quarantined, ...checked.allowed });
+    setSavedConfigs(savedConfigState(checked));
   };
 
   const [serverName, setServerName] = useState("");
@@ -95,7 +95,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
 
   useEffect(() => {
     if (!policyLoaded || !agentState || initialized) return;
-    const checked = partitionConfigs(savedConfigs, policy);
+    const checked = loadSavedConfigs(savedConfigs, policy);
     setQuarantined(checked.quarantined);
     setAgentState({ ...agentState, mcp_config: checked.allowed });
     setInitialized(true);
@@ -105,7 +105,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
     const remaining = { ...quarantined };
     delete remaining[name];
     setQuarantined(remaining);
-    setSavedConfigs({ ...remaining, ...configs });
+    setSavedConfigs(savedConfigState({ allowed: configs, quarantined: remaining }));
   };
 
   const handleExampleConfig = (exampleConfig: Record<string, ServerConfig>) => {
@@ -278,7 +278,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
       {Object.keys(quarantined).length > 0 && (
         <section className="border rounded-md p-4 space-y-3" aria-label="Inactive saved servers">
           <h2 className="font-semibold">Inactive saved servers</h2>
-          <p className="text-sm text-gray-600">These saved entries do not match the current UI policy or exceed the eight-server limit. They are not sent to the agent. Remove an entry, or replace it with an approved server. If policy loading failed, reload after the operator configures the UI policy.</p>
+          <p className="text-sm text-gray-600">These saved entries do not match the current UI policy or exceed the eight-server limit. They are not sent to the agent. Remove an entry, or replace it with an approved server. At eight active servers, first remove an active server or explicitly replace an existing active server name to make room. If policy loading failed, reload after the operator configures the UI policy.</p>
           {Object.keys(quarantined).map((name) => (
             <div key={name} className="flex items-center justify-between gap-3">
               <span>{name}</span>

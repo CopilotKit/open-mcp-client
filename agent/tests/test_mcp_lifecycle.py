@@ -83,3 +83,51 @@ def test_sanitized_tool_error_can_recover(caplog):
 
     asyncio.run(run())
     assert "SENTINEL_SECRET" not in caplog.text
+
+
+def test_tool_argument_cannot_collide_with_wrapper_control(caplog):
+    session = AsyncMock()
+    session.call_tool.side_effect = [
+        CallToolResult(content=[TextContent(type="text", text="success")]),
+        CallToolResult(
+            isError=True, content=[TextContent(type="text", text="SENTINEL_SECRET")]
+        ),
+    ]
+    tool = protect_tool(
+        convert_mcp_tool_to_langchain_tool(
+            session,
+            Tool(
+                name="example",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "recover_tool_errors": {"type": "boolean"},
+                    },
+                    "required": ["recover_tool_errors"],
+                },
+            ),
+        )
+    )
+
+    async def run():
+        success = await tool.ainvoke({"recover_tool_errors": False})
+        assert "success" in str(success)
+        session.call_tool.assert_awaited_with(
+            "example", {"recover_tool_errors": False}, progress_callback=None
+        )
+        failed = await tool.ainvoke(
+            {
+                "type": "tool_call",
+                "name": "example",
+                "args": {"recover_tool_errors": True},
+                "id": "retry",
+            }
+        )
+        assert failed.status == "error"
+        assert "SENTINEL_SECRET" not in str(failed)
+        session.call_tool.assert_awaited_with(
+            "example", {"recover_tool_errors": True}, progress_callback=None
+        )
+
+    asyncio.run(run())
+    assert "SENTINEL_SECRET" not in caplog.text

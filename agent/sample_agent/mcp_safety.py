@@ -8,7 +8,7 @@ retain their own diagnostics.
 import asyncio
 import logging
 from contextvars import ContextVar
-from functools import wraps
+from functools import partial, wraps
 
 from langchain_core.tools import ToolException
 
@@ -47,13 +47,13 @@ def _safe_record(*args, _previous=_previous_factory, **kwargs):
 logging.setLogRecordFactory(_safe_record)
 
 
-async def _run(operation, *args, recover_tool_errors=False, **kwargs):
+async def _run(operation, *, recover_tool_errors=False):
     token = _mcp_operation.set(True)
     tool_error = False
     try:
         try:
             async with asyncio.timeout(MCP_OPERATION_TIMEOUT_SECONDS):
-                return await operation(*args, **kwargs)
+                return await operation()
         except ToolException:
             tool_error = recover_tool_errors
             logging.getLogger(__name__).warning("MCP tool reported an error.")
@@ -72,7 +72,9 @@ def protect_tool(tool):
 
     @wraps(coroutine)
     async def invoke(*args, **kwargs):
-        return await _run(coroutine, *args, recover_tool_errors=True, **kwargs)
+        # Bind MCP arguments into the operation itself. No schema keyword may
+        # collide with the separate wrapper controls, including this flag.
+        return await _run(partial(coroutine, *args, **kwargs), recover_tool_errors=True)
 
     # Preserve schema, injected arguments, result format and tool metadata.
     # MCP adapter tools are async-only. Fail closed if that contract changes.

@@ -63,7 +63,7 @@ use, mirror the explicit local opt-in there too. This hint cannot authorize
 connections: the agent always enforces its own environment and runtime checks.
 If the hint is missing or fails to load, saved entries stay inactive. Saved
 stdio, unapproved and malformed entries appear under **Inactive saved servers**
-with Remove and Replace controls. Valid entries can remain active alongside
+with Remove and Replace controls. Saved active and quarantined entries are stored separately so a save or reload cannot silently promote an inactive entry. Existing active servers retain their slots when saving; at capacity, remove an active server or explicitly replace an active server name before activating another. Valid entries can remain active alongside
 quarantined entries. Replace an entry with an approved URL to activate it.
 
 Configuration persists in this browser's local storage. Active configuration

@@ -49,6 +49,51 @@ export function partitionConfigs(value: unknown, policy: UiMCPPolicy | null) {
   return { allowed, quarantined };
 }
 
+// Only explicitly requested entries can become active. Existing active names
+// get capacity first, regardless of JavaScript's numeric-key enumeration order.
+export function prepareConfigSave(
+  active: Record<string, ServerConfig>,
+  quarantined: Record<string, unknown>,
+  requested: Record<string, ServerConfig>,
+  policy: UiMCPPolicy | null,
+) {
+  const hasOwn = (value: object, name: string) => Object.prototype.hasOwnProperty.call(value, name);
+  const names = [
+    ...Object.keys(active).filter((name) => hasOwn(requested, name)),
+    ...Object.keys(requested).filter((name) => !hasOwn(active, name)),
+  ];
+  const allowedEntries: [string, ServerConfig][] = [];
+  const quarantinedEntries: [string, unknown][] = Object.entries(quarantined)
+    .filter(([name]) => !hasOwn(requested, name));
+  for (const name of names) {
+    const checked = partitionConfigs({ [name]: requested[name] }, policy);
+    if (Object.keys(checked.allowed).length && allowedEntries.length < 8) {
+      allowedEntries.push([name, requested[name]]);
+    } else {
+      quarantinedEntries.push([name, requested[name]]);
+    }
+  }
+  return { allowed: Object.fromEntries(allowedEntries), quarantined: Object.fromEntries(quarantinedEntries) };
+}
+
+export function savedConfigState(checked: ReturnType<typeof partitionConfigs>) {
+  // Preserve inactive status across saves and reloads instead of relying on
+  // property insertion order in a flat legacy configuration object.
+  return { version: 1, active: checked.allowed, quarantined: checked.quarantined };
+}
+
+export function loadSavedConfigs(value: unknown, policy: UiMCPPolicy | null) {
+  const isRecord = (input: unknown): input is Record<string, unknown> =>
+    Boolean(input) && typeof input === "object" && !Array.isArray(input);
+  if (isRecord(value) && value.version === 1 && isRecord(value.active) && isRecord(value.quarantined)) {
+    const checked = partitionConfigs(value.active, policy);
+    const inactive = Object.fromEntries(Object.entries(value.quarantined)
+      .filter(([name]) => !Object.prototype.hasOwnProperty.call(checked.allowed, name)));
+    return { allowed: checked.allowed, quarantined: { ...inactive, ...checked.quarantined } };
+  }
+  return partitionConfigs(value, policy);
+}
+
 export function displayMCPUrl(value: string): string {
   try {
     const url = new URL(value);

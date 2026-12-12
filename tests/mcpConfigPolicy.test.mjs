@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { partitionConfigs, displayMCPUrl } from "../.test-build/mcpConfigPolicy.js";
+import { partitionConfigs, displayMCPUrl, prepareConfigSave, loadSavedConfigs, savedConfigState } from "../.test-build/mcpConfigPolicy.js";
 
 const policy = { allowedOrigins: ["https://approved.example"], unsafeLocal: false };
 const saved = {
@@ -43,4 +43,37 @@ test("display masks complete query, fragment and credentials", () => {
   assert.equal(shown, "https://approved.example/sse?[hidden]#[hidden]");
   assert.equal(displayMCPUrl("invalid SENTINEL"), "Invalid URL");
   assert.equal(displayMCPUrl("file:///SENTINEL"), "Invalid URL");
+});
+
+test("saving nine named legacy entries preserves all eight active servers", () => {
+  const legacy = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`server-${index + 1}`, saved.allowed]));
+  const loaded = loadSavedConfigs(legacy, policy);
+  assert.deepEqual(Object.keys(loaded.allowed), Array.from({ length: 8 }, (_, index) => `server-${index + 1}`));
+  assert.deepEqual(Object.keys(loaded.quarantined), ["server-9"]);
+  const checked = prepareConfigSave(loaded.allowed, loaded.quarantined, loaded.allowed, policy);
+  assert.deepEqual(checked, loaded);
+  assert.deepEqual(loadSavedConfigs(savedConfigState(checked), policy), loaded);
+});
+
+test("new numeric names at capacity cannot displace existing active names", () => {
+  const active = Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`server-${index + 1}`, saved.allowed]));
+  const checked = prepareConfigSave(active, {}, { ...active, 0: saved.allowed }, policy);
+  assert.deepEqual(Object.keys(checked.allowed), Object.keys(active));
+  assert.deepEqual(Object.keys(checked.quarantined), ["0"]);
+  assert.deepEqual(loadSavedConfigs(savedConfigState(checked), policy).allowed, active);
+});
+
+test("quarantined entries need explicit activation or replacement at capacity", () => {
+  const active = Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`server-${index + 1}`, saved.allowed]));
+  const quarantine = { ninth: saved.allowed };
+  const fewer = { ...active };
+  delete fewer["server-1"];
+  const removed = prepareConfigSave(active, quarantine, fewer, policy);
+  assert.deepEqual(removed.allowed, fewer);
+  assert.deepEqual(loadSavedConfigs(savedConfigState(removed), policy).quarantined, quarantine);
+  const replaced = prepareConfigSave(active, quarantine, { ...fewer, ninth: saved.allowed }, policy);
+  assert.equal(Object.keys(replaced.allowed).length, 8);
+  assert.ok(replaced.allowed.ninth);
+  assert.ok(!replaced.allowed["server-1"]);
+  assert.deepEqual(replaced.quarantined, {});
 });
