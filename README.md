@@ -35,11 +35,18 @@ It defaults off; do not set it on a deployed agent or expose an agent using it
 to untrusted clients. The UI cannot enable it. Saved browser configurations
 remain subject to the agent policy. Local examples may require this opt-in.
 
+Discovery and later tool sessions have a 60-second operation limit. Their
+failures return a generic MCP error. MCP/HTTP diagnostics are redacted only
+within these operations; model errors retain their diagnostics. This also
+covers SDK background readers and response-body errors after connection setup.
+
 Allowlisted MCP services are trusted code/tool providers. Use narrowly scoped
 origins and network egress controls as defense in depth. Public services that
 themselves proxy internal resources must not be allowlisted. Do not put secrets
-in MCP URLs; upstream libraries can log protocol details. Disable verbose
-HTTP/MCP logging and tracing of request state in deployments handling secrets.
+in MCP URLs or tool arguments. External tracing of request state and successful
+tool output is outside the error-redaction boundary. Keep such tracing disabled
+in deployments handling secrets. Both well-known NAT64 prefixes are rejected;
+network-specific translation prefixes require network egress policy.
 
 Run policy regression tests with `cd agent && PYTHONPATH=. python -m pytest`.
 

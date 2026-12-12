@@ -21,6 +21,15 @@ def is_public(address):
         address.is_global
         and not address.is_multicast
         and str(address) != "168.63.129.16"
+        # Reject well-known NAT64 ranges altogether. Network-specific NAT64
+        # prefixes cannot be inferred here and require network egress policy.
+        and not (
+            isinstance(address, ipaddress.IPv6Address)
+            and any(
+                address in ipaddress.ip_network(prefix)
+                for prefix in ("64:ff9b::/96", "64:ff9b:1::/48")
+            )
+        )
         and not (
             isinstance(address, ipaddress.IPv6Address)
             and (address.ipv4_mapped or address.sixtofour or address.teredo)
@@ -39,6 +48,7 @@ def origin(url):
             or parsed.username is not None
             or parsed.password is not None
             or parsed.fragment
+            or parsed.port == 0
         ):
             raise MCPPolicyError()
         host = parsed.hostname.lower()
@@ -53,7 +63,9 @@ def origin(url):
         return (
             parsed.scheme,
             host,
-            parsed.port or (443 if parsed.scheme == "https" else 80),
+            parsed.port
+            if parsed.port is not None
+            else (443 if parsed.scheme == "https" else 80),
         )
     except (ValueError, TypeError):
         raise MCPPolicyError() from None
@@ -92,7 +104,9 @@ class GuardedTransport(httpx.AsyncBaseTransport):
             records = await asyncio.to_thread(
                 socket.getaddrinfo,
                 host,
-                request.url.port or (443 if request.url.scheme == "https" else 80),
+                request.url.port
+                if request.url.port is not None
+                else (443 if request.url.scheme == "https" else 80),
                 type=socket.SOCK_STREAM,
             )
             addresses = [ipaddress.ip_address(record[4][0]) for record in records]

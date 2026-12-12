@@ -16,6 +16,7 @@ from langgraph.types import Command
 from typing_extensions import TypedDict
 
 from sample_agent.mcp_policy import build_mcp_config
+from sample_agent.mcp_safety import discover_tools
 
 
 # Define the connection type structures
@@ -60,7 +61,7 @@ async def chat_node(
     # Since langchain-mcp-adapters 0.1.0 the client is not a context manager;
     # get_tools() opens a session per tool call.
     mcp_client = MultiServerMCPClient(mcp_config)
-    mcp_tools = await mcp_client.get_tools()
+    mcp_tools = await discover_tools(mcp_client)
 
     # Create the react agent
     model = ChatOpenAI(model="gpt-4o")
