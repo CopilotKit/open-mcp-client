@@ -8,7 +8,8 @@
     "dev": "pnpx concurrently \"pnpm dev-frontend\" \"pnpm dev-agent\" --names ui,agent --prefix-colors blue,green",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "tsc app/utils/mcpConfigPolicy.ts --target ES2020 --module commonjs --skipLibCheck --outDir .test-build && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@copilotkit/react-core": "^1.92.0",

@@ -45,3 +45,12 @@ next-env.d.ts
 
 # langgraph
 .langgraph_api
+
+# Python development environments
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.locked-verify/
+.test-build/

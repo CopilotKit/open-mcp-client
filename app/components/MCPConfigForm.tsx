@@ -5,20 +5,9 @@ import { useCoAgent } from "@copilotkit/react-core";
 import { ExampleConfigs } from "./ExampleConfigs";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 
+import { partitionConfigs, displayMCPUrl, prepareConfigSave, loadSavedConfigs, savedConfigState, removeSavedConfig, hasSavedDesignations, type UiMCPPolicy, type ServerConfig } from "../utils/mcpConfigPolicy";
+
 type ConnectionType = "stdio" | "sse";
-
-interface StdioConfig {
-  command: string;
-  args: string[];
-  transport: "stdio";
-}
-
-interface SSEConfig {
-  url: string;
-  transport: "sse";
-}
-
-type ServerConfig = StdioConfig | SSEConfig;
 
 // Define a generic type for our state
 interface AgentState {
@@ -48,34 +37,51 @@ const ExternalLink = () => (
 export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpreadsheet: boolean, setShowSpreadsheet: (value: boolean) => void }) {
   // Use our localStorage hook for persistent storage
   const [savedConfigs, setSavedConfigs] = useLocalStorage<
-    Record<string, ServerConfig>
+    unknown
   >(STORAGE_KEY, {});
 
-  // Initialize agent state with the data from localStorage
+  const [policy, setPolicy] = useState<UiMCPPolicy | null>(null);
+  const [policyLoaded, setPolicyLoaded] = useState(false);
+  const [initialized, setInitialized] = useState(false);
+  const [quarantined, setQuarantined] = useState<Record<string, unknown>>({});
+
+  useEffect(() => {
+    fetch("/api/mcp-policy", { cache: "no-store" })
+      .then((response) => { if (!response.ok) throw new Error(); return response.json(); })
+      .then((value) => {
+        if (Array.isArray(value.allowedOrigins) && value.allowedOrigins.every((item: unknown) => typeof item === "string") && typeof value.unsafeLocal === "boolean") setPolicy(value);
+      })
+      .catch(() => { /* Missing policy keeps saved entries inactive. */ })
+      .finally(() => setPolicyLoaded(true));
+  }, []);
+
+  // Saved configuration is never sent as initial agent state.
   const { state: agentState, setState: setAgentState } = useCoAgent<AgentState>(
     {
       name: "sample_agent",
       initialState: {
-        mcp_config: savedConfigs,
+        mcp_config: {},
       },
     }
   );
 
   // Simple getter for configs
-  const configs = agentState?.mcp_config || {};
+  const configs = partitionConfigs(agentState?.mcp_config || {}, policy).allowed;
 
   // Simple setter wrapper for configs
   const setConfigs = (newConfigs: Record<string, ServerConfig>) => {
-    setAgentState({ ...agentState, mcp_config: newConfigs });
-    setSavedConfigs(newConfigs);
+    if (!policy) return;
+    const checked = prepareConfigSave(configs, quarantined, newConfigs, policy);
+    setAgentState({ ...agentState, mcp_config: checked.allowed });
+    setQuarantined(checked.quarantined);
+    setSavedConfigs(savedConfigState(checked));
   };
 
   const [serverName, setServerName] = useState("");
-  const [connectionType, setConnectionType] = useState<ConnectionType>("stdio");
+  const [connectionType, setConnectionType] = useState<ConnectionType>("sse");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("");
   const [url, setUrl] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
   const [showAddServerForm, setShowAddServerForm] = useState(false);
   const [showExampleConfigs, setShowExampleConfigs] = useState(false);
 
@@ -88,12 +94,19 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
     (config) => config.transport === "sse"
   ).length;
 
-  // Set loading to false when state is loaded
   useEffect(() => {
-    if (agentState) {
-      setIsLoading(false);
-    }
-  }, [agentState]);
+    if (!policyLoaded || !agentState || initialized) return;
+    const checked = loadSavedConfigs(savedConfigs, policy);
+    setQuarantined(checked.quarantined);
+    setAgentState({ ...agentState, mcp_config: checked.allowed });
+    setInitialized(true);
+  }, [policyLoaded, policy, agentState, savedConfigs, initialized, setAgentState]);
+
+  const removeQuarantined = (name: string) => {
+    const remaining = removeSavedConfig(savedConfigs, name, policy);
+    setSavedConfigs(remaining);
+    setQuarantined(loadSavedConfigs(remaining, policy).quarantined);
+  };
 
   const handleExampleConfig = (exampleConfig: Record<string, ServerConfig>) => {
     // Merge the example with existing configs or replace them based on user preference
@@ -116,7 +129,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
   };
 
   const addConfig = () => {
-    if (!serverName) return;
+    if (!policy || !serverName) return;
 
     const newConfig =
       connectionType === "stdio"
@@ -149,7 +162,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
     setConfigs(newConfigs);
   };
 
-  if (isLoading) {
+  if (!initialized) {
     return <div className="p-4">Loading configuration...</div>;
   }
 
@@ -181,7 +194,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mt-4 gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <p className="text-sm text-gray-600">
-              Manage and configure your MCP servers
+              Deployed agents accept only public SSE/HTTP servers approved by the server operator. Standard IO and private URLs require the agent’s explicit unsafe local-development opt-in.
             </p>
             <div className="flex items-center gap-4">
               <a
@@ -238,6 +251,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
               {showSpreadsheet ? 'Hide Spreadsheet' : 'Show Spreadsheet'}
             </button>
             <button
+              disabled={!policy}
               onClick={() => setShowAddServerForm(true)}
               className="w-full sm:w-auto px-3 py-1.5 bg-gray-800 text-white rounded-md text-sm font-medium hover:bg-gray-700 flex items-center gap-1 justify-center"
             >
@@ -261,6 +275,24 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
         </div>
       </div>
 
+      <p className="text-sm text-gray-600">Configuration is saved in this browser’s local storage and sent to the agent when active. URLs may contain secrets: query strings are hidden here, but the full value remains in browser storage and agent state. Avoid secret URLs on shared browsers. The agent makes the final access decision.</p>
+      {!policy && <p role="status" className="text-sm text-gray-600">Server policy is unavailable. Saved servers are temporarily blocked; their saved active/inactive status is unchanged. Adding, replacing and activating entries is disabled. You can remove entries with saved designations without changing untouched entries. Legacy entries cannot be edited until policy returns. Reload after policy recovery.</p>}
+      {Object.keys(quarantined).length > 0 && (
+        <section className="border rounded-md p-4 space-y-3" aria-label="Inactive saved servers">
+          <h2 className="font-semibold">{policy ? "Inactive saved servers" : "Temporarily blocked saved servers"}</h2>
+          <p className="text-sm text-gray-600">These saved entries do not match the current UI policy or exceed the eight-server limit. They are not sent to the agent. Remove an entry, or replace it with an approved server. At eight active servers, first remove an active server or explicitly replace an existing active server name to make room. If policy loading failed, reload after the operator configures the UI policy.</p>
+          {Object.keys(quarantined).map((name) => (
+            <div key={name} className="flex items-center justify-between gap-3">
+              <span>{name}</span>
+              <div className="flex gap-3">
+                <button type="button" disabled={!policy && !hasSavedDesignations(savedConfigs)} className="underline text-sm" onClick={() => removeQuarantined(name)}>Remove {name}</button>
+                <button type="button" disabled={!policy} className="underline text-sm" onClick={() => { setServerName(name); setConnectionType("sse"); setShowAddServerForm(true); }}>Replace {name}</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       {/* Server Statistics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
         <div className="bg-white border rounded-md p-4">
@@ -280,10 +312,11 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
       {/* Example Configs Button */}
       <div className="mb-4">
         <button
+          disabled={!policy}
           onClick={() => setShowExampleConfigs(!showExampleConfigs)}
           className="flex items-center text-sm font-medium text-gray-700 hover:text-gray-900"
         >
-          <span>Example Configurations</span>
+          <span>Local Development Examples</span>
           <svg
             xmlns="http://www.w3.org/2000/svg"
             className={`w-4 h-4 ml-1 transition-transform ${
@@ -392,7 +425,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
                         </p>
                       </>
                     ) : (
-                      <p className="truncate">URL: {config.url}</p>
+                      <p className="truncate">URL: {displayMCPUrl(config.url)}</p>
                     )}
                   </div>
                 </div>
@@ -511,7 +544,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
                         d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
                       />
                     </svg>
-                    Standard IO
+                    Standard IO (local opt-in)
                   </button>
                   <button
                     type="button"
@@ -576,7 +609,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     className="w-full px-3 py-2 border rounded-md text-sm"
-                    placeholder="e.g., http://localhost:8000/events"
+                    placeholder="https://approved-server.example/events"
                   />
                 </div>
               )}

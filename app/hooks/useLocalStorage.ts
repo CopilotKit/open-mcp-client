@@ -19,8 +19,8 @@ export function useLocalStorage<T>(
       // If not, return the initialValue and set it in localStorage
       localStorage.setItem(key, JSON.stringify(initialValue));
       return initialValue;
-    } catch (error) {
-      console.error(`Error reading from localStorage with key "${key}":`, error);
+    } catch {
+      console.error("Unable to read saved browser configuration.");
       return initialValue;
     }
   };
@@ -48,8 +48,8 @@ export function useLocalStorage<T>(
       // Reset status after delay
       const timer = setTimeout(() => setSaveStatus('idle'), 2000);
       return () => clearTimeout(timer);
-    } catch (error) {
-      console.error(`Error saving data to localStorage with key "${key}":`, error);
+    } catch {
+      console.error("Unable to save browser configuration.");
       setSaveStatus('error');
     }
   }, [key, storedValue]);
