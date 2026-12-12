@@ -10,6 +10,39 @@ https://github.com/user-attachments/assets/364b6705-14d4-4e6d-bea7-fb9f12664fab
 
 # Getting Started
 
+## MCP server policy
+
+The agent rejects browser-supplied stdio commands by default. With no MCP
+configuration it uses no MCP tools; it does not start a fallback process.
+Remote SSE and streamable HTTP connections require an exact server-side origin
+allowlist in the **agent** environment, for example:
+
+```sh
+MCP_ALLOWED_ORIGINS=https://mcp.example.com,https://tools.example.com:8443
+```
+
+Entries are origins, not URL paths or wildcard domains. Scheme, hostname and
+effective port must match. Only `transport` and `url` are accepted for remote
+connections. Each HTTP request (including SSE message requests) must stay on its
+configured origin and resolve exclusively to public addresses. Connections use
+a checked numeric IP while retaining the original HTTP Host and TLS hostname;
+environment proxies are disabled. Keep this policy transport when upgrading
+HTTPX or the MCP adapter. Test the Host/SNI behavior during upgrades.
+
+For trusted local development only, `MCP_UNSAFE_ALLOW_LOCAL_CONFIG=1` in the
+agent environment enables arbitrary stdio commands and local HTTP/SSE URLs.
+It defaults off; do not set it on a deployed agent or expose an agent using it
+to untrusted clients. The UI cannot enable it. Saved browser configurations
+remain subject to the agent policy. Local examples may require this opt-in.
+
+Allowlisted MCP services are trusted code/tool providers. Use narrowly scoped
+origins and network egress controls as defense in depth. Public services that
+themselves proxy internal resources must not be allowlisted. Do not put secrets
+in MCP URLs; upstream libraries can log protocol details. Disable verbose
+HTTP/MCP logging and tracing of request state in deployments handling secrets.
+
+Run policy regression tests with `cd agent && PYTHONPATH=. python -m pytest`.
+
 ## Set Up Environment Variables 
 Create a `.env` file at the root of your project:
 

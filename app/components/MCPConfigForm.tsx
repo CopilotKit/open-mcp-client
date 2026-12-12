@@ -71,7 +71,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
   };
 
   const [serverName, setServerName] = useState("");
-  const [connectionType, setConnectionType] = useState<ConnectionType>("stdio");
+  const [connectionType, setConnectionType] = useState<ConnectionType>("sse");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("");
   const [url, setUrl] = useState("");
@@ -181,7 +181,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mt-4 gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <p className="text-sm text-gray-600">
-              Manage and configure your MCP servers
+              Deployed agents accept only public SSE/HTTP servers approved by the server operator. Standard IO and private URLs require the agent’s explicit unsafe local-development opt-in.
             </p>
             <div className="flex items-center gap-4">
               <a
@@ -283,7 +283,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
           onClick={() => setShowExampleConfigs(!showExampleConfigs)}
           className="flex items-center text-sm font-medium text-gray-700 hover:text-gray-900"
         >
-          <span>Example Configurations</span>
+          <span>Local Development Examples</span>
           <svg
             xmlns="http://www.w3.org/2000/svg"
             className={`w-4 h-4 ml-1 transition-transform ${
@@ -511,7 +511,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
                         d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
                       />
                     </svg>
-                    Standard IO
+                    Standard IO (local opt-in)
                   </button>
                   <button
                     type="button"
@@ -576,7 +576,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     className="w-full px-3 py-2 border rounded-md text-sm"
-                    placeholder="e.g., http://localhost:8000/events"
+                    placeholder="https://approved-server.example/events"
                   />
                 </div>
               )}
