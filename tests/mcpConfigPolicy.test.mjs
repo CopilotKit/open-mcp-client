@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { partitionConfigs, displayMCPUrl, prepareConfigSave, loadSavedConfigs, savedConfigState } from "../.test-build/mcpConfigPolicy.js";
+import { partitionConfigs, displayMCPUrl, prepareConfigSave, loadSavedConfigs, savedConfigState, removeSavedConfig } from "../.test-build/mcpConfigPolicy.js";
 
 const policy = { allowedOrigins: ["https://approved.example"], unsafeLocal: false };
 const saved = {
@@ -76,4 +76,33 @@ test("quarantined entries need explicit activation or replacement at capacity", 
   assert.ok(replaced.allowed.ninth);
   assert.ok(!replaced.allowed["server-1"]);
   assert.deepEqual(replaced.quarantined, {});
+});
+
+test("removal during policy outage retains eight active designations after recovery", () => {
+  const active = Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`server-${index + 1}`, saved.allowed]));
+  const stored = savedConfigState({ allowed: active, quarantined: { ninth: saved.allowed } });
+  assert.deepEqual(loadSavedConfigs(stored, null).allowed, {});
+  const removed = removeSavedConfig(stored, "ninth", null);
+  const unavailable = loadSavedConfigs(removed, null);
+  assert.deepEqual(unavailable.allowed, {});
+  assert.equal(Object.keys(unavailable.quarantined).length, 8);
+  const recovered = loadSavedConfigs(removed, policy);
+  assert.deepEqual(recovered.allowed, active);
+  assert.deepEqual(recovered.quarantined, {});
+  assert.deepEqual(stored.active, active);
+  assert.ok(stored.quarantined.ninth);
+});
+
+test("removing temporarily blocked active entry preserves every other designation", () => {
+  const stored = savedConfigState({ allowed: { first: saved.allowed, second: saved.allowed }, quarantined: { third: saved.allowed } });
+  const recovered = loadSavedConfigs(removeSavedConfig(stored, "first", null), policy);
+  assert.deepEqual(Object.keys(recovered.allowed), ["second"]);
+  assert.deepEqual(Object.keys(recovered.quarantined), ["third"]);
+});
+
+test("legacy entries cannot be mutated without a policy to establish designations", () => {
+  assert.deepEqual(removeSavedConfig(saved, "stdio", null), saved);
+  const recovered = loadSavedConfigs(removeSavedConfig(saved, "stdio", policy), policy);
+  assert.deepEqual(Object.keys(recovered.allowed), ["allowed"]);
+  assert.ok(!recovered.quarantined.stdio);
 });

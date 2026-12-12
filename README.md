@@ -61,7 +61,7 @@ The UI reads a public policy hint from `/api/mcp-policy`. Mirror
 `MCP_ALLOWED_ORIGINS` into the frontend server environment. For trusted local
 use, mirror the explicit local opt-in there too. This hint cannot authorize
 connections: the agent always enforces its own environment and runtime checks.
-If the hint is missing or fails to load, saved entries stay inactive. Saved
+If the hint is missing or fails to load, saved entries are temporarily blocked without changing their saved active/inactive designation. Adding and replacing are disabled during this outage. Removal of a versioned saved entry deletes only that entry and preserves every untouched designation; legacy flat entries stay read-only until policy returns. Reload after policy recovery to reactivate compatible entries. Saved
 stdio, unapproved and malformed entries appear under **Inactive saved servers**
 with Remove and Replace controls. Saved active and quarantined entries are stored separately so a save or reload cannot silently promote an inactive entry. Existing active servers retain their slots when saving; at capacity, remove an active server or explicitly replace an active server name before activating another. Valid entries can remain active alongside
 quarantined entries. Replace an entry with an approved URL to activate it.

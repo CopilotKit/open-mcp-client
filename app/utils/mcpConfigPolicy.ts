@@ -82,16 +82,35 @@ export function savedConfigState(checked: ReturnType<typeof partitionConfigs>) {
   return { version: 1, active: checked.allowed, quarantined: checked.quarantined };
 }
 
+const isRecord = (input: unknown): input is Record<string, unknown> =>
+  Boolean(input) && typeof input === "object" && !Array.isArray(input);
+
+export function hasSavedDesignations(value: unknown): value is {
+  version: 1; active: Record<string, unknown>; quarantined: Record<string, unknown>;
+} {
+  return isRecord(value) && value.version === 1 && isRecord(value.active) && isRecord(value.quarantined);
+}
+
 export function loadSavedConfigs(value: unknown, policy: UiMCPPolicy | null) {
-  const isRecord = (input: unknown): input is Record<string, unknown> =>
-    Boolean(input) && typeof input === "object" && !Array.isArray(input);
-  if (isRecord(value) && value.version === 1 && isRecord(value.active) && isRecord(value.quarantined)) {
+  if (hasSavedDesignations(value)) {
     const checked = partitionConfigs(value.active, policy);
     const inactive = Object.fromEntries(Object.entries(value.quarantined)
       .filter(([name]) => !Object.prototype.hasOwnProperty.call(checked.allowed, name)));
     return { allowed: checked.allowed, quarantined: { ...inactive, ...checked.quarantined } };
   }
   return partitionConfigs(value, policy);
+}
+
+export function removeSavedConfig(value: unknown, name: string, policy: UiMCPPolicy | null): unknown {
+  // An outage blocks activation, not the saved designation. Never serialize
+  // the policy-filtered view back into persistence when removing an entry.
+  // Legacy maps lack designations: defer their mutation until policy returns.
+  if (!hasSavedDesignations(value) && !policy) return value;
+  const stored = hasSavedDesignations(value) && !policy ? value : savedConfigState(loadSavedConfigs(value, policy));
+  const without = (entries: Record<string, unknown>) => Object.fromEntries(
+    Object.entries(entries).filter(([key]) => key !== name),
+  );
+  return { ...stored, active: without(stored.active), quarantined: without(stored.quarantined) };
 }
 
 export function displayMCPUrl(value: string): string {

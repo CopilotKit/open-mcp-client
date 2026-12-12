@@ -5,7 +5,7 @@ import { useCoAgent } from "@copilotkit/react-core";
 import { ExampleConfigs } from "./ExampleConfigs";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 
-import { partitionConfigs, displayMCPUrl, prepareConfigSave, loadSavedConfigs, savedConfigState, type UiMCPPolicy, type ServerConfig } from "../utils/mcpConfigPolicy";
+import { partitionConfigs, displayMCPUrl, prepareConfigSave, loadSavedConfigs, savedConfigState, removeSavedConfig, hasSavedDesignations, type UiMCPPolicy, type ServerConfig } from "../utils/mcpConfigPolicy";
 
 type ConnectionType = "stdio" | "sse";
 
@@ -70,6 +70,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
 
   // Simple setter wrapper for configs
   const setConfigs = (newConfigs: Record<string, ServerConfig>) => {
+    if (!policy) return;
     const checked = prepareConfigSave(configs, quarantined, newConfigs, policy);
     setAgentState({ ...agentState, mcp_config: checked.allowed });
     setQuarantined(checked.quarantined);
@@ -102,10 +103,9 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
   }, [policyLoaded, policy, agentState, savedConfigs, initialized, setAgentState]);
 
   const removeQuarantined = (name: string) => {
-    const remaining = { ...quarantined };
-    delete remaining[name];
-    setQuarantined(remaining);
-    setSavedConfigs(savedConfigState({ allowed: configs, quarantined: remaining }));
+    const remaining = removeSavedConfig(savedConfigs, name, policy);
+    setSavedConfigs(remaining);
+    setQuarantined(loadSavedConfigs(remaining, policy).quarantined);
   };
 
   const handleExampleConfig = (exampleConfig: Record<string, ServerConfig>) => {
@@ -129,7 +129,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
   };
 
   const addConfig = () => {
-    if (!serverName) return;
+    if (!policy || !serverName) return;
 
     const newConfig =
       connectionType === "stdio"
@@ -251,6 +251,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
               {showSpreadsheet ? 'Hide Spreadsheet' : 'Show Spreadsheet'}
             </button>
             <button
+              disabled={!policy}
               onClick={() => setShowAddServerForm(true)}
               className="w-full sm:w-auto px-3 py-1.5 bg-gray-800 text-white rounded-md text-sm font-medium hover:bg-gray-700 flex items-center gap-1 justify-center"
             >
@@ -275,16 +276,17 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
       </div>
 
       <p className="text-sm text-gray-600">Configuration is saved in this browser’s local storage and sent to the agent when active. URLs may contain secrets: query strings are hidden here, but the full value remains in browser storage and agent state. Avoid secret URLs on shared browsers. The agent makes the final access decision.</p>
+      {!policy && <p role="status" className="text-sm text-gray-600">Server policy is unavailable. Saved servers are temporarily blocked; their saved active/inactive status is unchanged. Adding, replacing and activating entries is disabled. You can remove entries with saved designations without changing untouched entries. Legacy entries cannot be edited until policy returns. Reload after policy recovery.</p>}
       {Object.keys(quarantined).length > 0 && (
         <section className="border rounded-md p-4 space-y-3" aria-label="Inactive saved servers">
-          <h2 className="font-semibold">Inactive saved servers</h2>
+          <h2 className="font-semibold">{policy ? "Inactive saved servers" : "Temporarily blocked saved servers"}</h2>
           <p className="text-sm text-gray-600">These saved entries do not match the current UI policy or exceed the eight-server limit. They are not sent to the agent. Remove an entry, or replace it with an approved server. At eight active servers, first remove an active server or explicitly replace an existing active server name to make room. If policy loading failed, reload after the operator configures the UI policy.</p>
           {Object.keys(quarantined).map((name) => (
             <div key={name} className="flex items-center justify-between gap-3">
               <span>{name}</span>
               <div className="flex gap-3">
-                <button type="button" className="underline text-sm" onClick={() => removeQuarantined(name)}>Remove {name}</button>
-                <button type="button" className="underline text-sm" onClick={() => { setServerName(name); setConnectionType("sse"); setShowAddServerForm(true); }}>Replace {name}</button>
+                <button type="button" disabled={!policy && !hasSavedDesignations(savedConfigs)} className="underline text-sm" onClick={() => removeQuarantined(name)}>Remove {name}</button>
+                <button type="button" disabled={!policy} className="underline text-sm" onClick={() => { setServerName(name); setConnectionType("sse"); setShowAddServerForm(true); }}>Replace {name}</button>
               </div>
             </div>
           ))}
@@ -310,6 +312,7 @@ export function MCPConfigForm({ showSpreadsheet, setShowSpreadsheet }: { showSpr
       {/* Example Configs Button */}
       <div className="mb-4">
         <button
+          disabled={!policy}
           onClick={() => setShowExampleConfigs(!showExampleConfigs)}
           className="flex items-center text-sm font-medium text-gray-700 hover:text-gray-900"
         >
