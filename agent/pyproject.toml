@@ -10,8 +10,11 @@ name = "sample_agent"
 version = "0.0.1"
 requires-python = ">=3.11,<3.13"
 dependencies = [
+    "httpx2>=2.18,<3",
+    "langgraph-api[inmem]>=0.20.2,<0.21",
+    "langsmith>=0.16.11,<0.17",
     "httpx>=0.29,<0.30",
-    "mcp>=1.9,<2",
+    "mcp>=2.3,<3",
     "langchain-openai>=1.0.0,<2.0.0",
     "langchain-anthropic>=1.0.0,<2.0.0",
     "langchain>=1.0.0,<2.0.0",
@@ -21,12 +24,10 @@ dependencies = [
     "uvicorn>=0.31.0",
     "python-dotenv>=1.0.1",
     "langchain-core>=1.0.0,<2.0.0",
-    "langgraph-cli[inmem]>=0.4.0",
-    "langchain-mcp-adapters>=0.2.0,<0.4.0",
-    "fastmcp>=0.4.1",
+    "langgraph-cli[inmem]>=0.5.1",
     "langgraph>=1.0.0,<2.0.0",
     "starlette>=1.0.1",
-    "langgraph-sdk>=0.3.15",
+    "langgraph-sdk>=0.4.16,<0.5",
 ]
 
 [build-system]
@@ -34,8 +35,11 @@ requires = ["setuptools >= 61.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.poetry.dependencies]
+httpx2 = ">=2.18,<3"
+langgraph-api = {extras = ["inmem"], version = ">=0.20.2,<0.21"}
+langsmith = ">=0.16.11,<0.17"
 httpx = ">=0.29,<0.30"
-mcp = ">=1.9,<2"
+mcp = ">=2.3,<3"
 python = ">=3.11,<3.13"
 langchain-openai = "^1.0.0"
 langchain-anthropic = "^1.0.0"
@@ -46,13 +50,11 @@ copilotkit = ">=0.1.97,<0.2.0"
 uvicorn = ">=0.31.0"
 python-dotenv = "^1.0.1"
 langchain-core = "^1.0.0"
-langgraph-cli = {extras = ["inmem"], version = ">=0.4.0"}
-langchain-mcp-adapters = ">=0.2.0,<0.4.0"
-fastmcp = ">=0.4.1"
+langgraph-cli = {extras = ["inmem"], version = ">=0.5.1"}
 langgraph = "^1.0.0"
 # Security floors for transitive packages (Aikido criticals).
 starlette = ">=1.0.1"
-langgraph-sdk = ">=0.3.15"
+langgraph-sdk = ">=0.4.16,<0.5"
 
 [tool.poetry.scripts]
 demo = "sample_agent.demo:main"

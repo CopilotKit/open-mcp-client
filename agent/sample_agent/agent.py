@@ -8,7 +8,7 @@ from typing import Literal
 from copilotkit import CopilotKitState
 from copilotkit.langgraph import copilotkit_exit
 from langchain_core.runnables import RunnableConfig
-from langchain_mcp_adapters.client import MultiServerMCPClient
+from sample_agent.mcp_tools import MultiServerMCPClient
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, StateGraph
 from langgraph.prebuilt import create_react_agent
@@ -58,8 +58,7 @@ async def chat_node(
     mcp_config = build_mcp_config(state.get("mcp_config", {}))
 
     # Set up the MCP client and tools using the configuration from state.
-    # Since langchain-mcp-adapters 0.1.0 the client is not a context manager;
-    # get_tools() opens a session per tool call.
+    # The MCP 2 bridge owns a fresh session for discovery and each tool call.
     mcp_client = MultiServerMCPClient(mcp_config)
     mcp_tools = await discover_tools(mcp_client)
 

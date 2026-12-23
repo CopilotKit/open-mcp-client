@@ -2,7 +2,7 @@ import asyncio
 import socket
 from unittest.mock import patch
 
-import httpx
+import httpx2 as httpx
 import pytest
 
 from sample_agent.mcp_policy import GuardedTransport, MCPPolicyError, build_mcp_config
@@ -111,14 +111,28 @@ def test_connection_pins_public_dns_and_preserves_tls():
 
 
 def test_followup_request_cannot_escape_origin():
+    seen = []
+
+    async def handle(request):
+        seen.append(request)
+        return httpx.Response(200)
+
     async def run():
-        async with httpx.AsyncClient(
-            transport=GuardedTransport(frozenset({("https", "mcp.example", 443)}))
-        ) as client:
-            await client.post("http://127.0.0.1/messages")
+        transport = GuardedTransport(frozenset({("https", "mcp.example", 443)}))
+        await transport.inner.aclose()
+        transport.inner = httpx.MockTransport(handle)
+        with patch(
+            "socket.getaddrinfo",
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))
+            ],
+        ):
+            async with httpx.AsyncClient(transport=transport) as client:
+                await client.post("https://foreign.example/messages")
 
     with pytest.raises(MCPPolicyError):
         asyncio.run(run())
+    assert not seen
 
 
 @pytest.mark.parametrize(
@@ -186,7 +200,7 @@ def test_factory_ignores_proxy_environment(monkeypatch):
 
 @pytest.mark.parametrize("transport", ["sse", "streamable_http"])
 def test_adapter_uses_guard_for_real_session(monkeypatch, transport):
-    from langchain_mcp_adapters.client import MultiServerMCPClient
+    from sample_agent.mcp_tools import MultiServerMCPClient
 
     monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "https://mcp.example")
     config = build_mcp_config(
@@ -209,10 +223,17 @@ def test_adapter_uses_guard_for_real_session(monkeypatch, transport):
 
 
 def test_mixed_public_private_dns_rejected():
+    seen = []
+
+    async def handle(request):
+        seen.append(request)
+        return httpx.Response(200)
+
     async def run():
-        async with httpx.AsyncClient(
-            transport=GuardedTransport(frozenset({("https", "mcp.example", 443)}))
-        ) as client:
+        transport = GuardedTransport(frozenset({("https", "mcp.example", 443)}))
+        await transport.inner.aclose()
+        transport.inner = httpx.MockTransport(handle)
+        async with httpx.AsyncClient(transport=transport) as client:
             await client.get("https://mcp.example/mcp")
 
     records = [
@@ -224,6 +245,7 @@ def test_mixed_public_private_dns_rejected():
         pytest.raises(MCPPolicyError),
     ):
         asyncio.run(run())
+    assert not seen
 
 
 def test_error_does_not_include_secret_or_config():

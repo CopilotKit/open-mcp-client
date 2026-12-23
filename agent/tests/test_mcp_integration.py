@@ -3,10 +3,10 @@ import json
 import logging
 from unittest.mock import AsyncMock
 
-import httpx
+import httpx2 as httpx
 import pytest
-from httpcore._backends.mock import AsyncMockBackend, AsyncMockStream
-from langchain_mcp_adapters.client import MultiServerMCPClient
+from httpcore2._backends.mock import AsyncMockBackend, AsyncMockStream
+from sample_agent.mcp_tools import MultiServerMCPClient
 
 from sample_agent.mcp_policy import GuardedTransport, build_mcp_config
 from sample_agent.mcp_safety import discover_tools
