@@ -2,7 +2,7 @@ import asyncio
 import socket
 from unittest.mock import patch
 
-import httpx
+import httpx2 as httpx
 import pytest
 
 from sample_agent.mcp_policy import GuardedTransport, MCPPolicyError, build_mcp_config
@@ -186,7 +186,7 @@ def test_factory_ignores_proxy_environment(monkeypatch):
 
 @pytest.mark.parametrize("transport", ["sse", "streamable_http"])
 def test_adapter_uses_guard_for_real_session(monkeypatch, transport):
-    from langchain_mcp_adapters.client import MultiServerMCPClient
+    from sample_agent.mcp_tools import MultiServerMCPClient
 
     monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "https://mcp.example")
     config = build_mcp_config(

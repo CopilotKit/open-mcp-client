@@ -13,7 +13,7 @@ from functools import partial, wraps
 from langchain_core.tools import ToolException
 
 _mcp_operation = ContextVar("mcp_operation", default=False)
-_upstream_prefixes = ("mcp", "langchain_mcp_adapters", "httpx", "httpcore", "httpx_sse")
+_upstream_prefixes = ("mcp", "langchain_mcp_adapters", "httpx", "httpx2", "httpcore", "httpcore2", "httpx_sse")
 
 
 class MCPOperationError(RuntimeError):

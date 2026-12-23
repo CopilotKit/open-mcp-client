@@ -2,7 +2,7 @@ import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
-from langchain_mcp_adapters.tools import convert_mcp_tool_to_langchain_tool
+from sample_agent.mcp_tools import convert_mcp_tool_to_langchain_tool
 from mcp.types import CallToolResult, TextContent, Tool
 
 from sample_agent.mcp_policy import MCPPolicyError, build_mcp_config

@@ -1,7 +1,7 @@
 # math_server.py
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 
-mcp = FastMCP("Math")
+mcp = MCPServer("Math")
 
 @mcp.tool()
 def add(a: int, b: int) -> int:

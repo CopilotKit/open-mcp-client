@@ -2,10 +2,10 @@ import asyncio
 import logging
 import traceback
 
-import httpx
+import httpx2 as httpx
 import pytest
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_mcp_adapters.tools import convert_mcp_tool_to_langchain_tool
+from sample_agent.mcp_tools import MultiServerMCPClient
+from sample_agent.mcp_tools import convert_mcp_tool_to_langchain_tool
 from mcp.types import Tool
 
 from sample_agent.mcp_policy import build_mcp_config, origin
