@@ -25,6 +25,18 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
     def test_orjson_is_not_installed(self):
         self.assertIsNone(importlib.util.find_spec("orjson"))
 
+    def test_tool_metadata_keeps_wire_names_and_extensions(self):
+        tool = Tool(
+            name="probe",
+            inputSchema={"type": "object"},
+            annotations={"readOnlyHint": True},
+            _meta={"test": "sentinel"},
+        )
+        converted = bridge.convert_mcp_tool_to_langchain_tool(AsyncMock(), tool)
+        self.assertTrue(converted.metadata["readOnlyHint"])
+        self.assertEqual(converted.metadata["_meta"], {"test": "sentinel"})
+        self.assertNotIn("mcp_annotations", converted.metadata)
+
     async def test_schema_and_structured_result(self):
         session = AsyncMock()
         session.call_tool.return_value = CallToolResult(

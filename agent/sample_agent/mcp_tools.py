@@ -104,8 +104,10 @@ def convert_mcp_tool_to_langchain_tool(session, tool, *, connection=None):
         response_format="content_and_artifact",
         handle_tool_error=True,
         metadata={
-            "mcp_annotations": tool.annotations.model_dump() if tool.annotations else {}
-        },
+            **(tool.annotations.model_dump(by_alias=True) if tool.annotations else {}),
+            **({"_meta": tool.meta} if tool.meta is not None else {}),
+        }
+        or None,
     )
 
 
